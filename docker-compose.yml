@@ -1,0 +1,49 @@
+version: '3.9'
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: codescan-backend
+    ports:
+      - "3500:3500"   # 3001-3100 is reserved by Windows Hyper-V; using 3500 instead
+    environment:
+      - PORT=3500
+      - LM_STUDIO_URL=http://host.docker.internal:1234
+      - MODEL_NAME=qwen3.5-0.8b
+      # SEC-003: set a strong random token to enable remote/cross-machine access.
+      # Leave empty to restrict to localhost-only connections (default safe mode).
+      - API_SECRET_TOKEN=
+      # SEC-009: comma-separated list of allowed CORS origins
+      - ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3500
+      # SEC-001: comma-separated list of display paths the scanner may access.
+      # Example: D:\Projects,E:\Work
+      # Leave empty only when running natively on Windows (no network exposure).
+      - ALLOWED_SCAN_ROOTS=
+    volumes:
+      # Drives are mounted read-only. The backend translates D:\foo → /mnt/d/foo.
+      # Add or remove drive letters to match what exists on your machine.
+      # Access is restricted to authenticated requests (Origin header check).
+      - 'C:\:/mnt/c:ro'
+      - 'D:\:/mnt/d:ro'
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        # Set this to whatever IP/hostname reaches LM Studio from the backend container.
+        # Use host.docker.internal on Mac/Linux Docker, or the host's LAN IP on Windows.
+        - VITE_LM_STUDIO_URL=http://192.168.227.10:1234
+    container_name: codescan-frontend
+    ports:
+      - "5173:80"   # Windows Docker Desktop doesn't support 127.0.0.1 binding
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+networks:
+  default:
+    name: codescan-network
